@@ -48,7 +48,7 @@ function _hybrid_profile_parameter_slice(
     n = length(PSI.get_time_steps(container))
     sts = _unwrap_hybrid_underlying_single_time_series(container, device, ts_name, feat_kw)
     ta = IS.get_data(sts)
-    timestamps = collect(getfield(ta, :timestamp))
+    timestamps = collect(PSY.TimeSeries.timestamp(ta))
     valmatrix = getfield(ta, :values)
     vals = ndims(valmatrix) == 1 ? Vector(valmatrix) : vec(valmatrix[:, 1])
     start_ix = PSI.find_timestamp_index(timestamps, start_time)
@@ -121,6 +121,7 @@ function _add_time_series_parameters(
     param,
     devices::AbstractVector{<:PSY.HybridSystem};
     timeseries_key::Union{Nothing, String} = nothing,
+    formulation::Union{Nothing, AbstractHybridFormulation} = nothing,
 )
     # Injection profiles live as static `SingleTimeSeries` on the hybrid; registering them as the
     # system default `DeterministicSingleTimeSeries` breaks simulation updates (HDF5 slice vs full
@@ -210,7 +211,13 @@ function _add_time_series_parameters(
 
     for device in devices
         name = PSY.get_name(device)
-        multiplier = _get_hybrid_ts_multiplier(param, device)
+        multiplier =
+            if formulation isa HybridHostingCapacityDispatch &&
+               param isa ElectricLoadTimeSeries
+                _get_hybrid_ts_multiplier(param, device, formulation)
+            else
+                _get_hybrid_ts_multiplier(param, device)
+            end
         for step in time_steps
             PSI.set_multiplier!(param_container, multiplier, name, step)
         end
@@ -295,6 +302,15 @@ function _get_hybrid_ts_multiplier(::ElectricLoadTimeSeries, device::PSY.HybridS
     return PSY.get_max_active_power(PSY.get_electric_load(device))
 end
 
+# Hosting-capacity σ(t) is a unit-normalized shape; L_op scales the must-serve load.
+function _get_hybrid_ts_multiplier(
+    ::ElectricLoadTimeSeries,
+    ::PSY.HybridSystem,
+    ::HybridHostingCapacityDispatch,
+)
+    return 1.0
+end
+
 function _get_hybrid_scalar_forecast_values(
     container::PSI.OptimizationContainer,
     hybrid::PSY.HybridSystem,
@@ -309,7 +325,7 @@ function _get_hybrid_scalar_forecast_values(
     # window from system-wide transforms.
     ts = PSY.get_time_series(IS.SingleTimeSeries, hybrid, ts_full_name)
     data = IS.get_data(ts)
-    timestamps = getfield(data, :timestamp)
+    timestamps = PSY.TimeSeries.timestamp(data)
     values = getfield(data, :values)
     start_ix = PSI.find_timestamp_index(timestamps, initial_time)
     end_ix = min(size(values, 1), start_ix + n - 1)
@@ -471,8 +487,16 @@ function add_time_series_parameters!(
     devices::AbstractVector{<:PSY.HybridSystem},
     ts_name = "RenewableDispatch__max_active_power";
     timeseries_key::Union{Nothing, String} = nothing,
+    formulation::Union{Nothing, AbstractHybridFormulation} = nothing,
 )
-    _add_time_series_parameters(container, ts_name, param, devices; timeseries_key)
+    _add_time_series_parameters(
+        container,
+        ts_name,
+        param,
+        devices;
+        timeseries_key,
+        formulation,
+    )
 end
 
 function add_time_series_parameters!(
@@ -481,8 +505,16 @@ function add_time_series_parameters!(
     devices::AbstractVector{<:PSY.HybridSystem},
     ts_name = "PowerLoad__max_active_power";
     timeseries_key::Union{Nothing, String} = nothing,
+    formulation::Union{Nothing, AbstractHybridFormulation} = nothing,
 )
-    _add_time_series_parameters(container, ts_name, param, devices; timeseries_key)
+    _add_time_series_parameters(
+        container,
+        ts_name,
+        param,
+        devices;
+        timeseries_key,
+        formulation,
+    )
     return
 end
 
@@ -496,11 +528,14 @@ function PSI._add_parameters!(
     U <: Union{Vector{D}, IS.FlattenIteratorWrapper{D}},
     W <: AbstractHybridFormulation,
 } where {D <: PSY.HybridSystem}
+    ts_name = PSI.get_time_series_names(model)[T]
     add_time_series_parameters!(
         container,
         param,
-        collect(devices);
+        collect(devices),
+        ts_name;
         timeseries_key = nothing,
+        formulation = W(),
     )
     return
 end

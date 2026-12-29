@@ -2,6 +2,7 @@ module HybridSystemsSimulations
 
 # Device Formulations
 export HybridEnergyOnlyDispatch
+export HybridHostingCapacityDispatch
 export HybridFixedDA
 export HybridDispatchWithReserves
 
@@ -21,6 +22,7 @@ export BidReserveVariableIn
 export ReserveVariableOut
 export ReserveVariableIn
 export TotalReserve
+export LOpVariable
 
 # Auxiliary variables
 
@@ -63,7 +65,7 @@ import PowerSimulations
 import PowerSystems
 import JuMP
 import Dates
-import DataStructures: OrderedDict
+import OrderedCollections: OrderedDict
 
 const MOI = MathOptInterface
 const PSI = PowerSimulations

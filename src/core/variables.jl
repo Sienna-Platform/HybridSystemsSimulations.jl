@@ -66,13 +66,30 @@ struct BidReserveVariableIn <: PSI.VariableType end
 
 # Component Variables
 abstract type HybridAssetVariableType <: PSI.VariableType end
+"""Active power output of the [`PowerSystems.ThermalGen`](@extref PowerSystems.ThermalGen) in a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct ThermalPower <: HybridAssetVariableType end
+"""Active power output of the [`PowerSystems.RenewableGen`](@extref PowerSystems.RenewableGen) in a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct RenewablePower <: HybridAssetVariableType end
+"""Charging power of the [`PowerSystems.Storage`](@extref PowerSystems.Storage) in a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct BatteryCharge <: HybridAssetVariableType end
+"""Discharging power of the [`PowerSystems.Storage`](@extref PowerSystems.Storage) in a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct BatteryDischarge <: HybridAssetVariableType end
+"""Binary status (0 = charge, 1 = discharge) of the [`PowerSystems.Storage`](@extref PowerSystems.Storage) in a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct BatteryStatus <: HybridAssetVariableType end
 struct BatteryEnergyShortageVariable <: PSI.VariableType end
 struct BatteryEnergySurplusVariable <: PSI.VariableType end
+
+"""
+    LOpVariable
+
+Variable for scalar must-serve load maximized by [`HybridHostingCapacityDispatch`](@ref), in
+[`SYSTEM_BASE` pu](@extref PowerSystems per_unit) (same basis as [`PowerSimulations.ActivePowerInVariable`](@extref PowerSimulations.ActivePowerInVariable) /
+[`PowerSimulations.ActivePowerOutVariable`](@extref PowerSimulations.ActivePowerOutVariable)).
+Bounds ``[0, l_{\\text{op,ub}}]`` from the [`PowerSimulations.DeviceModel`](@extref PowerSimulations.DeviceModel) attribute `"l_op_ub"`
+(also [`SYSTEM_BASE` pu](@extref PowerSystems per_unit)).
+`PowerSimulations.convert_result_to_natural_units` is `true`, so [`PowerSimulations.read_variable`](@extref `InfrastructureSystems.Optimization.read_variable-Tuple{InfrastructureSystems.Optimization.OptimizationProblemResults, Vararg{Any}}`) returns MW.
+"""
+struct LOpVariable <: PSI.VariableType end
 struct BatteryChargeCyclingSlackVariable <: PSI.VariableType end
 struct BatteryDischargeCyclingSlackVariable <: PSI.VariableType end
 abstract type BatteryRegularizationVariable <: PSI.VariableType end
@@ -210,6 +227,6 @@ struct ComplementarySlackVarCyclingCharge <: MerchantModelComplementarySlackVari
 struct ComplementarySlackVarCyclingDischarge <: MerchantModelComplementarySlackVariable end
 #! format: on
 
-# implement below
-#PSI.convert_result_to_natural_units() = false
+# L_op is stored in SYSTEM_BASE pu; export MW via read_variable / OptimizationProblemResults.
+PSI.convert_result_to_natural_units(::Type{LOpVariable}) = true
 PSI.should_write_resulting_value(::Type{TotalReserve}) = false
