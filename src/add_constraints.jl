@@ -81,6 +81,16 @@ end
 _hosting_component_available(::Nothing) = false
 _hosting_component_available(comp) = PSY.get_available(comp)
 
+function _assert_hosting_numeric_profile(values, param_name::String, device_name::String)
+    isempty(values) && return
+    first_value = first(values)
+    first_value isa Real && return
+    error(
+        "HybridHostingCapacityDispatch requires numeric $param_name on hybrid $device_name; " *
+        "σ(t)·L_op is non-affine when profiles are JuMP variables. Use a non-recurrent DecisionModel or rebuild_model=true.",
+    )
+end
+
 ############ Output/Input Constraints, HybridSystem ################
 
 # Status Out ON (Generation Operation)
@@ -674,6 +684,7 @@ function _add_constraints_energyassetbalance_lop!(
             P = ElectricLoadTimeSeries
             param_container = PSI.get_parameter(container, P(), D)
             sigma = PSI.get_parameter_column_refs(param_container, ci_name).data
+            _assert_hosting_numeric_profile(sigma, "ElectricLoadTimeSeries", ci_name)
         end
         for t in time_steps
             total_power = -p_out[ci_name, t] + p_in[ci_name, t]
@@ -790,18 +801,20 @@ function PSI.add_constraints!(
             meta = "status",
         )
 
-    for device in devices, t in time_steps
+    for device in devices
         ci_name = PSY.get_name(device)
         max_limit = PSY.get_active_power_limits(PSY.get_thermal_unit(device)).max
         scale = _hosting_asset_scale(model, max_limit)
-        con_lop[ci_name, t] = JuMP.@constraint(
-            PSI.get_jump_model(container),
-            p_th[ci_name, t] <= scale * l_op[ci_name]
-        )
-        con_status[ci_name, t] = JuMP.@constraint(
-            PSI.get_jump_model(container),
-            p_th[ci_name, t] <= max_limit * varon[ci_name, t]
-        )
+        for t in time_steps
+            con_lop[ci_name, t] = JuMP.@constraint(
+                PSI.get_jump_model(container),
+                p_th[ci_name, t] <= scale * l_op[ci_name]
+            )
+            con_status[ci_name, t] = JuMP.@constraint(
+                PSI.get_jump_model(container),
+                p_th[ci_name, t] <= max_limit * varon[ci_name, t]
+            )
+        end
     end
     return
 end
@@ -845,6 +858,39 @@ function PSI.add_constraints!(
     W <: AbstractHybridFormulation,
 } where {D <: PSY.HybridSystem}
     _add_constraints_thermalon_variableoff!(container, T, devices, W())
+    return
+end
+
+function PSI.add_constraints!(
+    container::PSI.OptimizationContainer,
+    T::Type{<:ThermalOnVariableLb},
+    devices::U,
+    model::PSI.DeviceModel{D, HybridHostingCapacityDispatch},
+    network_model::PSI.NetworkModel{<:PM.AbstractPowerModel},
+) where {
+    U <: Union{Vector{D}, IS.FlattenIteratorWrapper{D}},
+} where {D <: PSY.HybridSystem}
+    time_steps = PSI.get_time_steps(container)
+    names = [PSY.get_name(d) for d in devices]
+    varon = PSI.get_variable(container, PSI.OnVariable(), D)
+    p_th = PSI.get_variable(container, ThermalPower(), D)
+    l_op = PSI.get_variable(container, LOpVariable(), D)
+    con_lb =
+        PSI.add_constraints_container!(container, T(), D, names, time_steps; meta = "lop")
+
+    for device in devices
+        ci_name = PSY.get_name(device)
+        min_limit = PSY.get_active_power_limits(PSY.get_thermal_unit(device)).min
+        scale = _hosting_asset_scale(model, min_limit)
+        for t in time_steps
+            # Off-state big-M uses the fixed envelope Pmin, not L_op.
+            con_lb[ci_name, t] = JuMP.@constraint(
+                PSI.get_jump_model(container),
+                p_th[ci_name, t] >=
+                scale * l_op[ci_name] - min_limit * (1 - varon[ci_name, t])
+            )
+        end
+    end
     return
 end
 
@@ -918,18 +964,20 @@ function PSI.add_constraints!(
             meta = "status",
         )
 
-    for device in devices, t in time_steps
+    for device in devices
         ci_name = PSY.get_name(device)
         max_limit = PSY.get_input_active_power_limits(PSY.get_storage(device)).max
         scale = _hosting_asset_scale(model, max_limit)
-        con_lop[ci_name, t] = JuMP.@constraint(
-            PSI.get_jump_model(container),
-            p_ch[ci_name, t] <= scale * l_op[ci_name]
-        )
-        con_status[ci_name, t] = JuMP.@constraint(
-            PSI.get_jump_model(container),
-            p_ch[ci_name, t] <= (1.0 - status_st[ci_name, t]) * max_limit
-        )
+        for t in time_steps
+            con_lop[ci_name, t] = JuMP.@constraint(
+                PSI.get_jump_model(container),
+                p_ch[ci_name, t] <= scale * l_op[ci_name]
+            )
+            con_status[ci_name, t] = JuMP.@constraint(
+                PSI.get_jump_model(container),
+                p_ch[ci_name, t] <= (1.0 - status_st[ci_name, t]) * max_limit
+            )
+        end
     end
     return
 end
@@ -1002,18 +1050,20 @@ function PSI.add_constraints!(
             meta = "status",
         )
 
-    for device in devices, t in time_steps
+    for device in devices
         ci_name = PSY.get_name(device)
         max_limit = PSY.get_output_active_power_limits(PSY.get_storage(device)).max
         scale = _hosting_asset_scale(model, max_limit)
-        con_lop[ci_name, t] = JuMP.@constraint(
-            PSI.get_jump_model(container),
-            p_ds[ci_name, t] <= scale * l_op[ci_name]
-        )
-        con_status[ci_name, t] = JuMP.@constraint(
-            PSI.get_jump_model(container),
-            p_ds[ci_name, t] <= status_st[ci_name, t] * max_limit
-        )
+        for t in time_steps
+            con_lop[ci_name, t] = JuMP.@constraint(
+                PSI.get_jump_model(container),
+                p_ds[ci_name, t] <= scale * l_op[ci_name]
+            )
+            con_status[ci_name, t] = JuMP.@constraint(
+                PSI.get_jump_model(container),
+                p_ds[ci_name, t] <= status_st[ci_name, t] * max_limit
+            )
+        end
     end
     return
 end
@@ -1124,7 +1174,10 @@ function PSI.add_constraints!(
         storage = PSY.get_storage(device)
         efficiency = PSY.get_efficiency(storage)
         level_limits = PSY.get_storage_level_limits(storage)
-        energy_scale = _hosting_asset_scale(model, PSY.get_storage_capacity(storage))
+        energy_scale = _hosting_asset_scale(
+            model,
+            PSY.get_storage_capacity(storage) * PSY.get_conversion_factor(storage),
+        )
         initial_level = PSY.get_initial_storage_capacity_level(storage)
         con_soc[ci_name, 1] = JuMP.@constraint(
             PSI.get_jump_model(container),
@@ -1909,6 +1962,7 @@ function PSI.add_constraints!(
         built_limit = PSY.get_max_active_power(PSY.get_renewable_unit(device))
         scale = _hosting_asset_scale(model, built_limit)
         sigma = PSI.get_parameter_column_refs(param_container, ci_name).data
+        _assert_hosting_numeric_profile(sigma, "RenewablePowerTimeSeries", ci_name)
         for t in time_steps
             con_ub_re[ci_name, t] = JuMP.@constraint(
                 PSI.get_jump_model(container),
