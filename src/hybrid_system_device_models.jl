@@ -106,6 +106,11 @@ PSI.get_variable_upper_bound(
     ::PSY.HybridSystem,
     ::HybridHostingCapacityDispatch,
 ) = nothing
+PSI.get_variable_lower_bound(
+    ::PSI.ActivePowerInVariable,
+    ::PSY.HybridSystem,
+    ::HybridHostingCapacityDispatch,
+) = 0.0
 PSI.get_variable_multiplier(
     ::PSI.ActivePowerInVariable,
     ::Type{<:PSY.HybridSystem},
@@ -135,6 +140,12 @@ PSI.get_variable_upper_bound(
     ::PSY.HybridSystem,
     ::HybridHostingCapacityDispatch,
 ) = nothing
+
+PSI.get_variable_lower_bound(
+    ::PSI.ActivePowerOutVariable,
+    ::PSY.HybridSystem,
+    ::HybridHostingCapacityDispatch,
+) = 0.0
 
 PSI.get_variable_lower_bound(
     ::PSI.ActivePowerOutVariable,

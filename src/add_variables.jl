@@ -309,7 +309,10 @@ function PSI.add_variables!(
         "HybridHostingCapacityDispatch requires device-model attribute \"l_op_ub\"",
     )
     ub = Float64(l_op_ub)
-    ub >= 0.0 || error("l_op_ub must be non-negative; got $ub")
+    (isfinite(ub) && ub > 0.0) ||
+        error(
+            "HybridHostingCapacityDispatch attribute \"l_op_ub\" must be finite and > 0; got $ub",
+        )
     variable =
         PSI.add_variable_container!(container, LOpVariable(), U, PSY.get_name.(devices))
     for d in devices

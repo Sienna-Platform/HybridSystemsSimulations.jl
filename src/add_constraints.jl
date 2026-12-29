@@ -78,6 +78,9 @@ function _hosting_asset_scale(model::PSI.DeviceModel, built_limit::Real)
     return Float64(built_limit) / l_op_ub
 end
 
+_hosting_component_available(::Nothing) = false
+_hosting_component_available(comp) = PSY.get_available(comp)
+
 ############ Output/Input Constraints, HybridSystem ################
 
 # Status Out ON (Generation Operation)
@@ -653,21 +656,21 @@ function _add_constraints_energyassetbalance_lop!(
         vars_neg = Set{JUMP_SET_TYPE}()
         sigma = nothing
 
-        if !isnothing(PSY.get_thermal_unit(device))
+        if _hosting_component_available(PSY.get_thermal_unit(device))
             p_th = PSI.get_variable(container, ThermalPower(), D)
             push!(vars_pos, p_th[ci_name, :])
         end
-        if !isnothing(PSY.get_renewable_unit(device))
+        if _hosting_component_available(PSY.get_renewable_unit(device))
             p_re = PSI.get_variable(container, RenewablePower(), D)
             push!(vars_pos, p_re[ci_name, :])
         end
-        if !isnothing(PSY.get_storage(device))
+        if _hosting_component_available(PSY.get_storage(device))
             p_ch = PSI.get_variable(container, BatteryCharge(), D)
             p_ds = PSI.get_variable(container, BatteryDischarge(), D)
             push!(vars_pos, p_ds[ci_name, :])
             push!(vars_neg, p_ch[ci_name, :])
         end
-        if !isnothing(PSY.get_electric_load(device))
+        if _hosting_component_available(PSY.get_electric_load(device))
             P = ElectricLoadTimeSeries
             param_container = PSI.get_parameter(container, P(), D)
             sigma = PSI.get_parameter_column_refs(param_container, ci_name).data

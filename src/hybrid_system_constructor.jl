@@ -276,6 +276,36 @@ function PSI.construct_device!(
     return
 end
 
+function _validate_hosting_capacity_dispatch!(
+    model::PSI.DeviceModel,
+    devices,
+)
+    for flag in ("cycling", "energy_target", "regularization")
+        if something(PSI.get_attribute(model, flag), false)
+            error(
+                "HybridHostingCapacityDispatch does not support attribute \"$flag\" => true",
+            )
+        end
+    end
+    l_op_ub = PSI.get_attribute(model, "l_op_ub")
+    l_op_ub === nothing && error(
+        "HybridHostingCapacityDispatch requires device-model attribute \"l_op_ub\"",
+    )
+    ub = Float64(l_op_ub)
+    (isfinite(ub) && ub > 0.0) || error(
+        "HybridHostingCapacityDispatch attribute \"l_op_ub\" must be finite and > 0; got $ub",
+    )
+    for d in devices
+        load = PSY.get_electric_load(d)
+        if load === nothing || !PSY.get_available(load)
+            error(
+                "HybridHostingCapacityDispatch requires an ElectricLoad on hybrid $(PSY.get_name(d))",
+            )
+        end
+    end
+    return
+end
+
 ###################################################################
 ###### Argument Constructor for Hybrid Hosting Capacity (L_op) ####
 ###################################################################
@@ -291,6 +321,7 @@ function PSI.construct_device!(
     S <: PM.AbstractPowerModel,
 }
     devices = PSI.get_available_components(model, sys)
+    _validate_hosting_capacity_dispatch!(model, devices)
     PSI.add_variables!(container, LOpVariable, devices, model)
     PSI.add_variables!(container, PSI.ActivePowerOutVariable, devices, D())
     PSI.add_variables!(container, PSI.ActivePowerInVariable, devices, D())
@@ -317,10 +348,17 @@ function PSI.construct_device!(
         error("Services are not supported by $D")
     end
 
-    _hybrids_with_thermal = [d for d in devices if PSY.get_thermal_unit(d) !== nothing]
-    _hybrids_with_renewable = [d for d in devices if PSY.get_renewable_unit(d) !== nothing]
-    _hybrids_with_storage = [d for d in devices if PSY.get_storage(d) !== nothing]
-    _hybrids_with_loads = [d for d in devices if PSY.get_electric_load(d) !== nothing]
+    _hybrids_with_thermal = [
+        d for d in devices if _hosting_component_available(PSY.get_thermal_unit(d))
+    ]
+    _hybrids_with_renewable = [
+        d for d in devices if _hosting_component_available(PSY.get_renewable_unit(d))
+    ]
+    _hybrids_with_storage =
+        [d for d in devices if _hosting_component_available(PSY.get_storage(d))]
+    _hybrids_with_loads = [
+        d for d in devices if _hosting_component_available(PSY.get_electric_load(d))
+    ]
 
     if !isempty(_hybrids_with_thermal)
         PSI.add_variables!(container, ThermalPower, _hybrids_with_thermal, D())
@@ -336,24 +374,6 @@ function PSI.construct_device!(
         PSI.add_variables!(container, BatteryStatus, _hybrids_with_storage, D())
         PSI.add_variables!(container, CyclingChargeUsage, _hybrids_with_storage, D())
         PSI.add_variables!(container, CyclingDischargeUsage, _hybrids_with_storage, D())
-        if something(PSI.get_attribute(model, "energy_target"), false)
-            PSI.add_variables!(
-                container,
-                BatteryEnergyShortageVariable,
-                _hybrids_with_storage,
-                D(),
-            )
-            PSI.add_variables!(
-                container,
-                BatteryEnergySurplusVariable,
-                _hybrids_with_storage,
-                D(),
-            )
-        end
-        if something(PSI.get_attribute(model, "regularization"), false)
-            PSI.add_variables!(container, ChargeRegularizationVariable, devices, D())
-            PSI.add_variables!(container, DischargeRegularizationVariable, devices, D())
-        end
         PSI.initial_conditions!(container, _hybrids_with_storage, D())
     end
 
@@ -389,6 +409,7 @@ function PSI.construct_device!(
     S <: PM.AbstractActivePowerModel,
 }
     devices = PSI.get_available_components(model, sys)
+    _validate_hosting_capacity_dispatch!(model, devices)
 
     # Custom PCC limits: p <= L_op (skip stock fixed-MW range constraints)
     _add_constraints_pcc_lop_limits!(container, devices, model)
@@ -396,9 +417,14 @@ function PSI.construct_device!(
     PSI.add_constraints!(container, StatusInOn, devices, model, network_model)
     PSI.add_constraints!(container, EnergyAssetBalance, devices, model, network_model)
 
-    _hybrids_with_thermal = [d for d in devices if PSY.get_thermal_unit(d) !== nothing]
-    _hybrids_with_renewable = [d for d in devices if PSY.get_renewable_unit(d) !== nothing]
-    _hybrids_with_storage = [d for d in devices if PSY.get_storage(d) !== nothing]
+    _hybrids_with_thermal = [
+        d for d in devices if _hosting_component_available(PSY.get_thermal_unit(d))
+    ]
+    _hybrids_with_renewable = [
+        d for d in devices if _hosting_component_available(PSY.get_renewable_unit(d))
+    ]
+    _hybrids_with_storage =
+        [d for d in devices if _hosting_component_available(PSY.get_storage(d))]
 
     if !isempty(_hybrids_with_thermal)
         PSI.add_constraints!(
@@ -438,47 +464,6 @@ function PSI.construct_device!(
             model,
             network_model,
         )
-        if something(PSI.get_attribute(model, "cycling"), false)
-            PSI.add_constraints!(
-                container,
-                CyclingCharge,
-                _hybrids_with_storage,
-                model,
-                network_model,
-            )
-            PSI.add_constraints!(
-                container,
-                CyclingDischarge,
-                _hybrids_with_storage,
-                model,
-                network_model,
-            )
-        end
-        if something(PSI.get_attribute(model, "energy_target"), false)
-            PSI.add_constraints!(
-                container,
-                StateofChargeTargetConstraint,
-                _hybrids_with_storage,
-                model,
-                network_model,
-            )
-        end
-        if something(PSI.get_attribute(model, "regularization"), false)
-            PSI.add_constraints!(
-                container,
-                ChargeRegularizationConstraint,
-                _hybrids_with_storage,
-                model,
-                network_model,
-            )
-            PSI.add_constraints!(
-                container,
-                DischargeRegularizationConstraint,
-                _hybrids_with_storage,
-                model,
-                network_model,
-            )
-        end
     end
     if !isempty(_hybrids_with_renewable)
         PSI.add_constraints!(
