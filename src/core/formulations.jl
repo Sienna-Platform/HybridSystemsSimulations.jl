@@ -394,7 +394,7 @@ Each available hybrid must include an `ElectricLoad`. Unavailable thermal / rene
 storage branches are skipped).
 
 `ElectricLoadTimeSeries` and `RenewablePowerTimeSeries` products with ``L_{\\text{op}}`` require
-numeric profile coefficients. Use a one-shot [`PowerSimulations.DecisionModel`](@extref) or
+numeric profile coefficients. Use a one-shot [`PowerSimulations.DecisionModel`](@extref `PowerSimulations.DecisionModel-Union{Tuple{M}, Tuple{PowerSimulations.AbstractProblemTemplate, System, PowerSimulations.Settings}, Tuple{PowerSimulations.AbstractProblemTemplate, System, PowerSimulations.Settings, Union{Nothing, JuMP.Model}}} where M<:PowerSimulations.DecisionProblem`) or
 `rebuild_model=true`; recurrent builds with `rebuild_model=false` allocate those profiles as
 JuMP variables and are rejected.
 
