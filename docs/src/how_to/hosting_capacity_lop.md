@@ -39,11 +39,19 @@ as a linear big-M. Storage energy bounds and initial SOC co-scale with
     [`PowerSystemCaseBuilder.jl`](https://github.com/Sienna-Platform/PowerSystemCaseBuilder.jl)).
   - An MIP-capable solver (this walkthrough uses [HiGHS](https://jump.dev/JuMP.jl/stable/packages/solvers/#HiGHS.jl)).
   - Device-model attribute `"l_op_ub"` in **SYSTEM_BASE pu** (typically
-    `base_power` ``= 100`` MW → ``50`` MW is ``0.5`` pu).
-  - Zero renewable curtailment cost when ``L_{\mathrm{op}}`` must dominate the
-    objective. [PowerSimulations.jl](https://sienna-platform.github.io/PowerSimulations.jl/stable/)
-    minimizes cost; the formulation adds a negative unit benefit on
-    ``L_{\mathrm{op}}``, so nonzero curtailment cost can undercut that term.
+    `base_power` ``= 100`` MW → ``50`` MW is ``0.5`` pu). `"l_op_ub"` must be
+    finite and strictly positive. Each hybrid must include an `ElectricLoad`.
+  - Zero thermal, hydro, renewable, storage, and hybrid-subcomponent operating
+    costs so ``-L_{\mathrm{op}}`` wins.
+    [PowerSimulations.jl](https://sienna-platform.github.io/PowerSimulations.jl/stable/)
+    minimizes cost; leftover operating costs can force ``L_{\mathrm{op}} = 0``.
+  - `"cycling"`, `"energy_target"`, and `"regularization"` are unsupported and
+    must be `false`.
+  - Use a one-shot `DecisionModel` or `rebuild_model=true`. Recurrent builds with
+    `rebuild_model=false` store load and renewable profiles as JuMP variables, and
+    ``σ(t) · L_{\mathrm{op}}`` is then non-affine.
+  - Keep `ElectricLoadTimeSeries` unit-normalized; `max_active_power = 1.0` is the
+    recommended PSY setup.
 
 ## Co-located hybrid walkthrough
 
@@ -81,11 +89,23 @@ optimizer = JuMP.optimizer_with_attributes(
 sys = build_system(PSISystems, "modified_RTS_GMLC_DA_sys")
 ```
 
-### Zero renewable curtailment cost
+### Zero operating costs
+
+Leftover thermal, hydro, renewable, storage, and hybrid-subcomponent costs can
+force ``L_{\mathrm{op}} = 0``. Zero them before building the hybrid.
 
 ```@example hc_colocated
+for g in get_components(ThermalStandard, sys)
+    set_operation_cost!(g, PSY.ThermalGenerationCost(nothing))
+end
+for g in get_components(HydroGen, sys)
+    set_operation_cost!(g, PSY.HydroGenerationCost(nothing))
+end
 for ren in get_components(RenewableDispatch, sys)
     set_operation_cost!(ren, PSY.RenewableGenerationCost(nothing))
+end
+for st in get_components(EnergyReservoirStorage, sys)
+    set_operation_cost!(st, PSY.StorageCost(nothing))
 end
 ```
 
@@ -192,8 +212,9 @@ set_device_model!(
 
 ### Solve and read ``L_{\mathrm{op}}``
 
-Build and solve a
-[`DecisionModel`](@extref PowerSimulations :label:`DecisionModel`), then read
+Build and solve a one-shot
+[`DecisionModel`](@extref PowerSimulations :label:`DecisionModel`)
+(or a simulation with `rebuild_model=true`), then read
 [`LOpVariable`](@ref) (values are in MW).
 
 ```@example hc_colocated

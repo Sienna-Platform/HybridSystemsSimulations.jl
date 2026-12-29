@@ -365,13 +365,16 @@ subcomponent nameplates are fixed envelopes built at ``L_{\\text{op,ub}}``:
 P_ld(t) = σ(t) * L_op
 0 ≤ p_in(t), p_out(t) ≤ L_op
 p_re(t) ≤ σ_re(t) * (P_re,max / l_op_ub) * L_op
-p_th(t) ≤ (P_th,max / l_op_ub) * L_op
+(P_th,min / l_op_ub) * L_op * on(t) ≤ p_th(t) ≤ (P_th,max / l_op_ub) * L_op
 p_ch/ds(t) ≤ (P_ch/ds,max / l_op_ub) * L_op
-s_min * (E_max / l_op_ub) * L_op ≤ e(t) ≤ s_max * (E_max / l_op_ub) * L_op
+s_min * (E_max * conversion_factor / l_op_ub) * L_op ≤ e(t) ≤
+    s_max * (E_max * conversion_factor / l_op_ub) * L_op
 ```
 
-where ``σ(t)`` is the normalized `ElectricLoadTimeSeries` shape (build the hybrid electric load
-with `max_active_power = 1.0`). Reservation status uses a big-M with the fixed device-model
+where ``σ(t)`` is the normalized `ElectricLoadTimeSeries` shape. `HybridHostingCapacityDispatch`
+sets the load-series multiplier to `1.0` and scales by ``L_{\\text{op}}``; building the hybrid
+electric load with `max_active_power = 1.0` remains the recommended PSY setup so the stored
+series is unit-normalized. Reservation status uses a big-M with the fixed device-model
 attribute `l_op_ub` (not ``u * L_op``), also in `SYSTEM_BASE` pu:
 
 ```text
@@ -381,19 +384,28 @@ p_in(t)  ≤ L_op
 p_in(t)  ≤ (1 - u(t)) * l_op_ub
 ```
 
-Thermal and storage status constraints retain the fixed envelope nameplates as linear
-big-M values. Storage initial energy also co-scales:
-``e_0 = s_0 (E_max / l_op_ub) L_op``. These are available-capacity limits; asset
-dispatch remains free within them.
+Thermal `Pmin` scales with ``L_{\\text{op}}``. Thermal and storage status constraints retain
+the fixed envelope nameplates as linear big-M values. Storage initial energy also co-scales:
+``e_0 = s_0 (E_max * conversion_factor / l_op_ub) L_op``. These are available-capacity limits;
+asset dispatch remains free within them.
 
-Load-only hybrids are supported (empty thermal / renewable / storage branches are skipped).
+Each available hybrid must include an `ElectricLoad`. Unavailable thermal / renewable / storage
+/ load subcomponents are skipped. Load-only hybrids are supported (empty thermal / renewable /
+storage branches are skipped).
+
+`ElectricLoadTimeSeries` and `RenewablePowerTimeSeries` products with ``L_{\\text{op}}`` require
+numeric profile coefficients. Use a one-shot [`PowerSimulations.DecisionModel`](@extref) or
+`rebuild_model=true`; recurrent builds with `rebuild_model=false` allocate those profiles as
+JuMP variables and are rejected.
 
 **Required device-model attribute:**
 
-  - `"l_op_ub"` — fixed upper bound on ``L_{\\text{op}}`` in SYSTEM_BASE pu (variable bounds and status big-M)
+  - `"l_op_ub"` — finite, strictly positive upper bound on ``L_{\\text{op}}`` in SYSTEM_BASE pu
+    (variable bounds and status big-M)
 
-**Optional attributes:** same reservation / storage flags as [`HybridEnergyOnlyDispatch`](@ref);
-`"l_dc_anchor"` may be set for reporting only (not used in JuMP).
+**Unsupported attributes:** `"cycling"`, `"energy_target"`, and `"regularization"` must be
+`false`. Reservation flags remain available. `"l_dc_anchor"` may be set for reporting only
+(not used in JuMP).
 
 **Variables:**
 
@@ -402,8 +414,9 @@ Load-only hybrids are supported (empty thermal / renewable / storage branches ar
 
 **Objective:**
 
-Maximize ``L_{\\text{op}}`` (PSI minimizes, so a negative unit benefit is added). Asset cost terms
-are omitted for this formulation.
+Maximize ``L_{\\text{op}}`` (PSI minimizes, so a negative unit benefit is added). Hosting studies
+must zero thermal, hydro, renewable, storage, and hybrid-subcomponent operating costs so leftover
+costs cannot force ``L_{\\text{op}}^* = 0``. Asset cost terms are omitted for this formulation.
 """
 struct HybridHostingCapacityDispatch <: AbstractHybridFormulation end
 
