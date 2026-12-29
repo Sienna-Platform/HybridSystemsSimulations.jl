@@ -2,7 +2,9 @@ const CYCLES_PER_DAY = 1.37
 const HOURS_IN_DAY = 24
 const REG_COST = 0.001
 
+"""Time series parameter for the [`PowerSystems.RenewableGen`](@extref PowerSystems.RenewableGen) profile of a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct RenewablePowerTimeSeries <: PSI.TimeSeriesParameter end
+"""Time series parameter for the [`PowerSystems.ElectricLoad`](@extref PowerSystems.ElectricLoad) profile of a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct ElectricLoadTimeSeries <: PSI.TimeSeriesParameter end
 
 """

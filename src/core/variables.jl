@@ -66,10 +66,15 @@ struct BidReserveVariableIn <: PSI.VariableType end
 
 # Component Variables
 abstract type HybridAssetVariableType <: PSI.VariableType end
+"""Active power output of the [`PowerSystems.ThermalGen`](@extref PowerSystems.ThermalGen) in a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct ThermalPower <: HybridAssetVariableType end
+"""Active power output of the [`PowerSystems.RenewableGen`](@extref PowerSystems.RenewableGen) in a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct RenewablePower <: HybridAssetVariableType end
+"""Charging power of the [`PowerSystems.Storage`](@extref PowerSystems.Storage) in a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct BatteryCharge <: HybridAssetVariableType end
+"""Discharging power of the [`PowerSystems.Storage`](@extref PowerSystems.Storage) in a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct BatteryDischarge <: HybridAssetVariableType end
+"""Binary status (0 = charge, 1 = discharge) of the [`PowerSystems.Storage`](@extref PowerSystems.Storage) in a [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)."""
 struct BatteryStatus <: HybridAssetVariableType end
 struct BatteryEnergyShortageVariable <: PSI.VariableType end
 struct BatteryEnergySurplusVariable <: PSI.VariableType end
@@ -78,9 +83,11 @@ struct BatteryEnergySurplusVariable <: PSI.VariableType end
     LOpVariable
 
 Variable for scalar must-serve load maximized by [`HybridHostingCapacityDispatch`](@ref), in
-**SYSTEM_BASE per-unit** (same basis as `ActivePowerIn` / `ActivePowerOut`).
-Bounds ``[0, l_{\\text{op,ub}}]`` from the device-model attribute `"l_op_ub"` (also SYSTEM_BASE pu).
-Set [`PowerSimulations.convert_result_to_natural_units`](@ref) so `read_variable` returns MW.
+[`SYSTEM_BASE` pu](@extref PowerSystems per_unit) (same basis as [`PowerSimulations.ActivePowerInVariable`](@extref PowerSimulations.ActivePowerInVariable) /
+[`PowerSimulations.ActivePowerOutVariable`](@extref PowerSimulations.ActivePowerOutVariable)).
+Bounds ``[0, l_{\\text{op,ub}}]`` from the [`PowerSimulations.DeviceModel`](@extref PowerSimulations.DeviceModel) attribute `"l_op_ub"`
+(also [`SYSTEM_BASE` pu](@extref PowerSystems per_unit)).
+`PowerSimulations.convert_result_to_natural_units` is `true`, so [`PowerSimulations.read_variable`](@extref `InfrastructureSystems.Optimization.read_variable-Tuple{InfrastructureSystems.Optimization.OptimizationProblemResults, Vararg{Any}}`) returns MW.
 """
 struct LOpVariable <: PSI.VariableType end
 struct BatteryChargeCyclingSlackVariable <: PSI.VariableType end

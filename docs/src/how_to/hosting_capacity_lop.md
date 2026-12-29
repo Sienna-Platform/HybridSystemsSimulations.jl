@@ -38,7 +38,7 @@ as a linear big-M. Storage energy bounds and initial SOC co-scale with
     horizon (this walkthrough uses the modified RTS-GMLC DA system from
     [`PowerSystemCaseBuilder.jl`](https://github.com/Sienna-Platform/PowerSystemCaseBuilder.jl)).
   - An MIP-capable solver (this walkthrough uses [HiGHS](https://jump.dev/JuMP.jl/stable/packages/solvers/#HiGHS.jl)).
-  - Device-model attribute `"l_op_ub"` in **SYSTEM_BASE pu** (typically
+  - Device-model attribute `"l_op_ub"` in [`SYSTEM_BASE` pu](@extref PowerSystems per_unit) (typically
     `base_power` ``= 100`` MW → ``50`` MW is ``0.5`` pu). `"l_op_ub"` must be
     finite and strictly positive. Each hybrid must include an `ElectricLoad`.
   - Zero thermal, hydro, renewable, storage, and hybrid-subcomponent operating
@@ -142,7 +142,7 @@ load = get_component(PowerLoad, sys, "Clark")
 ### Construct the hybrid and set ``L_{\mathrm{op}}`` upper bound
 
 `add_component!` copies subcomponent time series onto the hybrid. Device limits
-and `"l_op_ub"` are SYSTEM_BASE pu.
+and `"l_op_ub"` are [`SYSTEM_BASE` pu](@extref PowerSystems per_unit).
 
 ```@example hc_colocated
 hybrid = PSY.HybridSystem(;

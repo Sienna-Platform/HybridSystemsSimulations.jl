@@ -357,9 +357,11 @@ struct HybridEnergyOnlyDispatch <: AbstractHybridFormulation end
     HybridHostingCapacityDispatch
 
 Device formulation for hosting-capacity studies that maximize a scalar operating DC load
-``L_{\\text{op}}`` (`SYSTEM_BASE` pu) at each hybrid. Must-serve electric load, PCC
-import/export rating, and onsite asset capacities co-scale with the same decision. PSY
-subcomponent nameplates are fixed envelopes built at ``L_{\\text{op,ub}}``:
+``L_{\\text{op}}`` ([`SYSTEM_BASE` pu](@extref PowerSystems per_unit)) at each [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem). Must-serve
+[`PowerSystems.ElectricLoad`](@extref PowerSystems.ElectricLoad) demand, PCC import/export limits, and the capacities of the onsite
+[`PowerSystems.ThermalGen`](@extref PowerSystems.ThermalGen), [`PowerSystems.RenewableGen`](@extref PowerSystems.RenewableGen), and [`PowerSystems.Storage`](@extref PowerSystems.Storage)
+subcomponents co-scale with the same decision.
+[`PowerSystems.jl`](https://github.com/Sienna-Platform/PowerSystems.jl) subcomponent nameplates are fixed envelopes built at ``L_{\\text{op,ub}}``:
 
 ```text
 P_ld(t) = σ(t) * L_op
@@ -371,11 +373,12 @@ s_min * (E_max * conversion_factor / l_op_ub) * L_op ≤ e(t) ≤
     s_max * (E_max * conversion_factor / l_op_ub) * L_op
 ```
 
-where ``σ(t)`` is the normalized `ElectricLoadTimeSeries` shape. `HybridHostingCapacityDispatch`
-sets the load-series multiplier to `1.0` and scales by ``L_{\\text{op}}``; building the hybrid
-electric load with `max_active_power = 1.0` remains the recommended PSY setup so the stored
-series is unit-normalized. Reservation status uses a big-M with the fixed device-model
-attribute `l_op_ub` (not ``u * L_op``), also in `SYSTEM_BASE` pu:
+where ``σ(t)`` is the normalized [`ElectricLoadTimeSeries`](@ref) shape. [`HybridHostingCapacityDispatch`](@ref)
+sets the [`ElectricLoadTimeSeries`](@ref) multiplier to `1.0` and scales by ``L_{\\text{op}}``; building the
+[`PowerSystems.ElectricLoad`](@extref PowerSystems.ElectricLoad) of the [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem) with `max_active_power = 1.0` remains the recommended
+[`PowerSystems.jl`](https://github.com/Sienna-Platform/PowerSystems.jl) setup so the stored series is unit-normalized.
+[`StatusOutOn`](@ref) and [`StatusInOn`](@ref) use [`PowerSimulations.ReservationVariable`](@extref PowerSimulations.ReservationVariable) with a big-M from the fixed
+[`PowerSimulations.DeviceModel`](@extref PowerSimulations.DeviceModel) attribute `l_op_ub` (not ``u \\cdot L_{\\text{op}}``), also in [`SYSTEM_BASE` pu](@extref PowerSystems per_unit):
 
 ```text
 p_out(t) ≤ L_op
@@ -384,38 +387,46 @@ p_in(t)  ≤ L_op
 p_in(t)  ≤ (1 - u(t)) * l_op_ub
 ```
 
-Thermal `Pmin` scales with ``L_{\\text{op}}``. Thermal and storage status constraints retain
-the fixed envelope nameplates as linear big-M values. Storage initial energy also co-scales:
-``e_0 = s_0 (E_max * conversion_factor / l_op_ub) L_op``. These are available-capacity limits;
+The `.min` value of [`PowerSystems.get_active_power_limits`](@extref `PowerSystems.get_active_power_limits-Tuple{T} where T<:Device`)
+for the [`PowerSystems.ThermalGen`](@extref PowerSystems.ThermalGen) scales with ``L_{\\text{op}}`` in [`ThermalOnVariableLb`](@ref). The status constraints [`ThermalOnVariableUb`](@ref),
+[`ThermalOnVariableLb`](@ref), [`BatteryStatusChargeOn`](@ref), and [`BatteryStatusDischargeOn`](@ref) retain
+the fixed envelope nameplates as linear big-M values. The initial [`PowerSimulations.EnergyVariable`](@extref PowerSimulations.EnergyVariable) level of the
+[`PowerSystems.Storage`](@extref PowerSystems.Storage) in [`BatteryBalance`](@ref) also co-scales:
+``e_0 = s_0 \\left(E_{\\max} \\cdot \\text{conversion\\_factor} / l_{\\text{op,ub}}\\right) L_{\\text{op}}``. These are available-capacity limits;
 asset dispatch remains free within them.
 
-Each available hybrid must include an `ElectricLoad`. Unavailable thermal / renewable / storage
-/ load subcomponents are skipped. Load-only hybrids are supported (empty thermal / renewable /
-storage branches are skipped).
+Each available [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem) must include a [`PowerSystems.ElectricLoad`](@extref PowerSystems.ElectricLoad).
+Unavailable [`PowerSystems.ThermalGen`](@extref PowerSystems.ThermalGen), [`PowerSystems.RenewableGen`](@extref PowerSystems.RenewableGen), [`PowerSystems.Storage`](@extref PowerSystems.Storage), and [`PowerSystems.ElectricLoad`](@extref PowerSystems.ElectricLoad)
+subcomponents are skipped. A [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem) with only a [`PowerSystems.ElectricLoad`](@extref PowerSystems.ElectricLoad) is supported
+(empty [`PowerSystems.ThermalGen`](@extref PowerSystems.ThermalGen), [`PowerSystems.RenewableGen`](@extref PowerSystems.RenewableGen), and [`PowerSystems.Storage`](@extref PowerSystems.Storage) branches are skipped).
 
-`ElectricLoadTimeSeries` and `RenewablePowerTimeSeries` products with ``L_{\\text{op}}`` require
+[`ElectricLoadTimeSeries`](@ref) and [`RenewablePowerTimeSeries`](@ref) products with ``L_{\\text{op}}`` require
 numeric profile coefficients. Use a one-shot [`PowerSimulations.DecisionModel`](@extref `PowerSimulations.DecisionModel-Union{Tuple{M}, Tuple{PowerSimulations.AbstractProblemTemplate, System, PowerSimulations.Settings}, Tuple{PowerSimulations.AbstractProblemTemplate, System, PowerSimulations.Settings, Union{Nothing, JuMP.Model}}} where M<:PowerSimulations.DecisionProblem`) or
-`rebuild_model=true`; recurrent builds with `rebuild_model=false` allocate those profiles as
+its `rebuild_model=true` setting; recurrent builds with `rebuild_model=false` allocate those profiles as
 JuMP variables and are rejected.
 
-**Required device-model attribute:**
+**Required [`PowerSimulations.DeviceModel`](@extref PowerSimulations.DeviceModel) attribute:**
 
-  - `"l_op_ub"` — finite, strictly positive upper bound on ``L_{\\text{op}}`` in SYSTEM_BASE pu
+  - `"l_op_ub"` — finite, strictly positive upper bound on ``L_{\\text{op}}`` in [`SYSTEM_BASE` pu](@extref PowerSystems per_unit)
     (variable bounds and status big-M)
 
 **Unsupported attributes:** `"cycling"`, `"energy_target"`, and `"regularization"` must be
-`false`. Reservation flags remain available. `"l_dc_anchor"` may be set for reporting only
+`false`. `"reservation"` and `"storage_reservation"` remain available. `"l_dc_anchor"` may be set for reporting only
 (not used in JuMP).
 
 **Variables:**
 
-  - [`LOpVariable`](@ref): scalar ``L_{\\text{op}} \\in [0, l_{\\text{op,ub}}]`` (SYSTEM_BASE pu) per hybrid
-  - PCC in/out and reservation as in [`HybridEnergyOnlyDispatch`](@ref), plus optional asset vars
+  - [`LOpVariable`](@ref): scalar ``L_{\\text{op}} \\in [0, l_{\\text{op,ub}}]`` ([`SYSTEM_BASE` pu](@extref PowerSystems per_unit)) per [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem)
+  - [`PowerSimulations.ActivePowerInVariable`](@extref PowerSimulations.ActivePowerInVariable), [`PowerSimulations.ActivePowerOutVariable`](@extref PowerSimulations.ActivePowerOutVariable), and [`PowerSimulations.ReservationVariable`](@extref PowerSimulations.ReservationVariable)
+    as in [`HybridEnergyOnlyDispatch`](@ref), plus the optional subcomponent variables
+    [`ThermalPower`](@ref), [`PowerSimulations.OnVariable`](@extref PowerSimulations.OnVariable), [`RenewablePower`](@ref), [`BatteryCharge`](@ref),
+    [`BatteryDischarge`](@ref), [`PowerSimulations.EnergyVariable`](@extref PowerSimulations.EnergyVariable), and [`BatteryStatus`](@ref)
 
 **Objective:**
 
-Maximize ``L_{\\text{op}}`` (PSI minimizes, so a negative unit benefit is added). Hosting studies
-must zero thermal, hydro, renewable, storage, and hybrid-subcomponent operating costs so leftover
+Maximize ``L_{\\text{op}}`` ([`PowerSimulations.jl`](https://github.com/Sienna-Platform/PowerSimulations.jl) minimizes, so a negative unit benefit is added). Hosting studies
+must zero the [`PowerSystems.OperationalCost`](@extref PowerSystems.OperationalCost) of every [`PowerSystems.ThermalGen`](@extref PowerSystems.ThermalGen), [`PowerSystems.HydroGen`](@extref PowerSystems.HydroGen), [`PowerSystems.RenewableGen`](@extref PowerSystems.RenewableGen),
+[`PowerSystems.Storage`](@extref PowerSystems.Storage), and [`PowerSystems.HybridSystem`](@extref PowerSystems.HybridSystem) subcomponent so leftover
 costs cannot force ``L_{\\text{op}}^* = 0``. Asset cost terms are omitted for this formulation.
 """
 struct HybridHostingCapacityDispatch <: AbstractHybridFormulation end
